@@ -1,0 +1,17 @@
+# Upstream alwayson Dockerfile, but the build stage cross-compiles: it runs on the builder's
+# native platform ($BUILDPLATFORM) and compiles for $TARGETARCH. An arm64 builder (rpi, Mac)
+# then builds a linux/amd64 image without QEMU; the amd64 stage only copies the binary.
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
+ARG TARGETOS TARGETARCH
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
+    go build -trimpath -ldflags="-s -w" -o /alwayson ./cmd/alwayson
+
+FROM gcr.io/distroless/static:nonroot
+COPY --from=build /alwayson /alwayson
+USER nonroot:nonroot
+ENTRYPOINT ["/alwayson"]
+CMD ["--log-format=json"]

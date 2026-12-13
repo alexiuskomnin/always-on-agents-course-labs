@@ -1,0 +1,11 @@
+# Read-only Kubernetes MCP for alwayson. Reachable only inside the cluster.
+ingress:
+  enabled: false
+config:
+  read_only: true
+rbac:
+  extraClusterRoleBindings:
+    - name: view
+      roleRef:
+        name: view
+        external: true

@@ -1,0 +1,4 @@
+# x-ray as a memory server for alwayson (lab 2).
+# dev mode: no OAuth sign-in and no public URL; reachable only inside the cluster
+# or through port-forward. MCP on :8083 takes the shared token from Secret xray-mcp-token.
+dev: true

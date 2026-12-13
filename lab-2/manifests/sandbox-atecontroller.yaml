@@ -1,0 +1,39 @@
+# Reproduces "wrong atecontroller image": the tag below does not exist in ghcr.
+# Temporary: delete the namespace when the lab is done.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: lab2-sandbox
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: atecontroller
+  namespace: lab2-sandbox
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: atecontroller
+  template:
+    metadata:
+      labels:
+        app: atecontroller
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: atecontroller
+          image: ghcr.io/kagent-dev/substrate/atecontroller:1.0.1
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {cpu: 100m, memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]

@@ -1,0 +1,43 @@
+# Second release of the x-ray chart: `xray graph serve-snapshots`, the server alwayson's
+# x-ray client is written for (remember/recall/forget + search_graph over maps). The memory
+# server in ns xray (:8083) has a different API (upsert_memory, search_memory...) and no
+# `remember`. Own namespace, because the chart's MemoryCell has a fixed name.
+#
+# -store cells: notes (the session map) live as MemoryCells in this namespace, so they
+# survive restarts without a PVC, and the server starts with no snapshots (without a store
+# it refuses: "no *.graph.gob.gz snapshots"). The chart's Role already grants memorycells.
+# First start prints a one-time "admin" agent token to the log; unused without -require-token.
+namespace: xray-graph
+
+dev: false
+mcp:
+  enabled: false
+metrics:
+  enabled: false
+workloadIdentity:
+  gcpServiceAccount: ""
+
+args:
+  - graph
+  - serve-snapshots
+  - -addr=:80
+  - -store=cells
+  - -memory-map=session
+  - -auth-token-file=/etc/xray-token/token
+  - -embedding-endpoint=http://localhost:8090
+  - -embedding-model=nomic
+  - -embedding-dims=256
+  - -embedding-max-input-chars=8192
+  - -log-level=info
+
+extraVolumes:
+  - name: token
+    secret:
+      secretName: xray-graph-token
+extraVolumeMounts:
+  - name: token
+    mountPath: /etc/xray-token
+    readOnly: true
+
+strategy:
+  type: Recreate

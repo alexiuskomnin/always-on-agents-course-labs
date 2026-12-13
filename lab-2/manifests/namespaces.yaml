@@ -1,0 +1,29 @@
+# x-ray's embedding sidecar (nomic-embed) runs as root and the chart has no
+# securityContext knobs, so the namespace runs at baseline instead of the
+# cluster default restricted.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: xray
+  labels:
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/enforce-version: latest
+---
+# Second x-ray release (graph serve-snapshots), same chart and the same embedder.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: xray-graph
+  labels:
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/enforce-version: latest
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: mcp
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: alwayson
