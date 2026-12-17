@@ -1,0 +1,33 @@
+# Lab 3: the same xray-graph release as lab 2, switched to token mode (as abox kagent-1.0
+# releases/xray.yaml). -require-token: every route needs an agent's bearer token, except
+# /healthz and /login. No shared token file, no Secret volume.
+#
+# The admin agent is created only when the store has no working admin, and its token is
+# printed to the log once. Lab 2 already created it (cell a-e420..., label store=agent) and
+# that log is gone, so delete that cell before the upgrade to get a fresh admin token.
+#
+# -memory-map=session is dropped as in abox: with tenants, notes go to /mcp/t/<tenant>.
+namespace: xray-graph
+
+dev: false
+mcp:
+  enabled: false
+metrics:
+  enabled: false
+workloadIdentity:
+  gcpServiceAccount: ""
+
+args:
+  - graph
+  - serve-snapshots
+  - -addr=:80
+  - -store=cells
+  - -require-token
+  - -embedding-endpoint=http://localhost:8090
+  - -embedding-model=nomic
+  - -embedding-dims=256
+  - -embedding-max-input-chars=8192
+  - -log-level=info
+
+strategy:
+  type: Recreate

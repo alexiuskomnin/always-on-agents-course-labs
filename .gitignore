@@ -1,1 +1,7 @@
 .DS_Store
+
+# secrets: agent tokens from x-ray (lab-3/.secrets), local env files
+.secrets/
+.env
+.env.*
+*.token

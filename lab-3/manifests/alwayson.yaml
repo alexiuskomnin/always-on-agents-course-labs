@@ -1,0 +1,146 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: alwayson
+  namespace: alwayson
+---
+# view: read Events, Pods, Deployments, Services... but not Secrets.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: alwayson-view
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: view
+subjects:
+  - kind: ServiceAccount
+    name: alwayson
+    namespace: alwayson
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alwayson
+  namespace: alwayson
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: alwayson
+  template:
+    metadata:
+      labels:
+        app: alwayson
+    spec:
+      serviceAccountName: alwayson
+      securityContext:
+        runAsNonRoot: true
+        # distroless USER is "nonroot" (a name); kubelet needs a number to verify runAsNonRoot.
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: alwayson
+          image: ALWAYSON_IMAGE
+          args:
+            - --log-format=json
+            - --workspace=talos-homelab
+            # Gemini only for the decision model (gemini-decision-1) and voice.
+            - --gemini
+            # Chat and reflection on the OpenAI API (README, step 4b). Needs the
+            # openai-provider branch of alwayson; the upstream image has no such flag.
+            - --llm-base-url=https://api.openai.com/v1
+            - --chat-model=gpt-5.6-luna
+            - --reflection-model=gpt-5.6-luna
+            # gpt-5.6-luna rejects function tools on /chat/completions with its default
+            # reasoning effort (HTTP 400), so every chat and reflection request sends none.
+            - --llm-reasoning-effort=none
+            # Upstream hard-coded 8 model turns and 12 tool calls per chat question.
+            - --chat-max-turns=16
+            - --chat-max-tool-calls=24
+            # A pass of 10 turns can take longer than the default 5m.
+            - --reflection-timeout=10m
+            # The built-in caps (rpm 20, tpd 2M) apply to every model without its own entry;
+            # 2M tokens is only a few chat questions over GitHub files. Spending is capped
+            # by --daily-cost-limit instead; rpm stays as a guard against a runaway loop.
+            - --model-limit=gpt-5.6-luna=rpm:60,rph:0,rpd:0,tpm:0,tph:0,tpd:0
+            # USD per 1M tokens (OpenAI price list, December 2026). Cached input is cheaper,
+            # so the estimate is on the high side. Reasoning tokens are billed as output.
+            - --model-price=gpt-5.6-luna=in:0.20,out:1.20,think:1.20
+            # Estimated USD per day across all models (Gemini decision calls count too,
+            # at the default Flash estimate). Chat and reflection stop for the day at the cap.
+            - --daily-cost-limit=1
+            - --mcp-listen=:8091
+            # graph serve-snapshots (remember/recall), not the memory server xray.xray:8083.
+            # Lab 3: tenant alwayson; MCP_XRAY_TOKEN is the agent alwayson's own token.
+            - --mcp-server=xray=http://xray-graph.xray-graph.svc.cluster.local/mcp/t/alwayson
+            - --mcp-server=k8s=http://kubernetes-mcp-server.mcp.svc.cluster.local:8080
+            - --mcp-server=github=https://api.githubcopilot.com/mcp/
+            - --mcp-header=github:X-MCP-Readonly=true
+            - --mcp-header=github:X-MCP-Toolsets=repos
+            - --mcp-allow-tools=k8s=*
+            - --mcp-allow-tools=github=*
+            # Upstream hard-codes triageagent-dev as the only GitHub owner the tools may
+            # name; step 6 reads kagent-dev/substrate. Needs the openai-provider branch.
+            - --github-allow-owners=triageagent-dev,kagent-dev
+            - --reflection-interval=12h
+            - --reflection-prompt-seed=/etc/alwayson/prompts/reflection-system-prompt.md
+            - --chat-prompt-seed=/etc/alwayson/prompts/chat-system-prompt.md
+          env:
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef: {name: alwayson-secrets, key: openai-api-key}
+            - name: GEMINI_API_KEY
+              valueFrom:
+                secretKeyRef: {name: alwayson-secrets, key: gemini-api-key}
+            - name: MCP_XRAY_TOKEN
+              valueFrom:
+                secretKeyRef: {name: alwayson-secrets, key: xray-token}
+            - name: MCP_GITHUB_TOKEN
+              valueFrom:
+                secretKeyRef: {name: alwayson-secrets, key: github-token}
+          ports:
+            - name: http
+              containerPort: 8091
+          readinessProbe:
+            tcpSocket: {port: http}
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: prompts
+              mountPath: /etc/alwayson/prompts
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        # Created from the upstream docs/*-system-prompt.md (lab-2 README, step 5).
+        - name: prompts
+          configMap:
+            name: alwayson-prompts
+---
+# UI and alwayson MCP; reached through the basic-auth Ingress or port-forward (the chat itself has no auth).
+apiVersion: v1
+kind: Service
+metadata:
+  name: alwayson
+  namespace: alwayson
+spec:
+  selector:
+    app: alwayson
+  ports:
+    - name: http
+      port: 8091
+      targetPort: http
