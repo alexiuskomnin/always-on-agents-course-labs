@@ -48,6 +48,10 @@ abox ([den-vasyliev/abox](https://github.com/den-vasyliev/abox)) підніма�
 | `seed.sh` бере поточний kube-context | Може створити секрети не там | Запускаю з `KUBECONFIG`, де є тільки `admin@homelab`. Потрібен плагін `kubectl ate`. Скрипт ще створить Secret `agentgateway-https` в `agentgateway-system` і ConfigMap `egress-ca-bundle` в `ate-system`: з `ai-gateway-tls` не конфліктує, просто лежатиме без діла. Вирізаю цей блок або видаляю після |
 | Hostname-и `*.localtest.me` і gateway `agentgateway-external` | У abox все за agentgateway на localhost з CA з `seed.sh` | Беру `ai-gateway` і `*.talos-aw.home.oydev.me`: сертифікат публічний, тому патч CA bundle для `atenet-egress` (`postRenderers` у `substrate.yaml`) не потрібен. Для UI (Temporal, Cinny, ego) можна і Traefik, як `alwayson` у лабі 2 |
 
+> Перевірено в лабі 4 (2026-12-17): на Cilium з vxlan sandbox-и працюють, `proxy_arp` і `proxy_ndp`
+> задані патчем Talos, мітка `privileged` пускає atelet і воркери. `seed.sh` сам ставить `kubectl-ate`.
+> Подробиці в [lab-4/README.md](lab-4/README.md).
+
 ## Порядок установки Substrate (з шапки `releases/substrate.yaml`)
 
 CRDs -> `substrate-podcert` -> Postgres (`kagent-postgresql`, одна БД для kagent і Substrate) ->

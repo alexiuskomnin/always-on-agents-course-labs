@@ -1,0 +1,63 @@
+# AX objects, not Kubernetes: ax apply, not kubectl apply.
+# The Gateway and Task of abox alwayson/chart/templates/task.yaml, with OpenAI in place of Gemini.
+# ${IMAGE} (pinned by digest: Substrate refuses a bare tag), ${KUBE_TOKEN} and ${KUBE_CA_DATA}
+# are filled in by envsubst (README).
+apiVersion: ax.io/v1alpha1
+kind: Gateway
+metadata: {name: alwayson, atespace: default}
+spec:
+  egress:
+  - tlsPassthrough:
+      hostnames: [kubernetes.default.svc.cluster.local]
+      ports: {numbers: [443]}
+  - https:
+      hostnames: [xray.talos-aw.home.oydev.me]
+      effects:
+        replaceHeaders:
+        - {header: Authorization, prefix: "Bearer ", credentialUri: "ate-secret://k8s.io/default/ax-system/alwayson-ate-xray/MCP_XRAY_TOKEN"}
+  - https:
+      hostnames: [api.openai.com]
+      effects:
+        replaceHeaders:
+        - {header: Authorization, prefix: "Bearer ", credentialUri: "ate-secret://k8s.io/default/ax-system/alwayson-openai/OPENAI_API_KEY"}
+  - https:
+      hostnames: [api.github.com, raw.githubusercontent.com]
+      effects:
+        replaceHeaders:
+        - {header: Authorization, prefix: "Bearer ", credentialUri: "ate-secret://k8s.io/default/ax-system/alwayson-github/GITHUB_PERSONAL_ACCESS_TOKEN"}
+---
+apiVersion: ax.io/v1alpha1
+kind: Task
+metadata: {name: alwayson, atespace: default}
+spec:
+  profile:
+    image: ${IMAGE}
+    resources: {limits: {cpu: "500m", memory: "768Mi"}}
+  gateway: {name: alwayson}
+  commands:
+  - /entrypoint.sh
+  - --log-format=json
+  - --workspace=talos-homelab
+  - --llm-base-url=https://api.openai.com/v1
+  - --chat-model=gpt-5.6-luna
+  - --reflection-model=gpt-5.6-luna
+  - --llm-reasoning-effort=none
+  - --chat-max-turns=16
+  - --chat-max-tool-calls=24
+  - --model-limit=gpt-5.6-luna=rpm:60,rph:0,rpd:0,tpm:0,tph:0,tpd:0
+  - --model-price=gpt-5.6-luna=in:0.20,out:1.20,think:1.20
+  - --daily-cost-limit=1
+  - --mcp-listen=:8090
+  - --mcp-server=xray=https://xray.talos-aw.home.oydev.me/mcp/t/alwayson-ate
+  - --mcp-server=k8s=cmd:kubernetes-mcp-server --config /etc/alwayson/k8s-mcp.toml
+  - --mcp-server=gh=cmd:github-mcp-server stdio --read-only
+  - --github-allow-owners=triageagent-dev,kagent-dev
+  - --xray-map=trial-triage-services
+  env:
+  # placeholders: the egress gateway puts the real keys into the headers
+  - {name: OPENAI_API_KEY, value: replaced-by-egress}
+  - {name: MCP_XRAY_TOKEN, value: replaced-by-egress}
+  - {name: GITHUB_PERSONAL_ACCESS_TOKEN, value: replaced-by-egress}
+  - {name: KUBE_TOKEN, value: "${KUBE_TOKEN}"}
+  - {name: KUBE_CA_DATA, value: "${KUBE_CA_DATA}"}
+  - {name: SSL_CERT_FILE, value: /run/ate/egress-trust-bundle/trust-bundle.pem}
